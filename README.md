@@ -1,12 +1,52 @@
 # dlssg-open
 
-NVIDIA DLSS Frame Generation on RTX 30-series GPUs, on Linux, under Proton. Open source. Makes NVIDIA's DLSS-G runtime interoperate with the open Linux graphics stack on hardware the runtime already carries kernels for.
+NVIDIA DLSS Frame Generation on RTX 30-series GPUs, on Linux. Open source. It makes NVIDIA's DLSS-G runtime interoperate with the open Linux graphics stack on hardware the runtime already carries kernels for.
 
-Status: working. Tested 2026-09-22 with Ghost of Tsushima Director's Cut, RTX 3080, driver 615.71, Proton Hotfix (wine 11), NVIDIA DLSS-G runtime 310.6. Every frame-gen kernel loads and runs.
+There are two paths. The game decides which one you need:
 
-Native Linux Vulkan games that use NVIDIA's NGX SDK directly do not go through Proton. They have a port of their own in [`native/`](native/README.md).
+| Your game | Path | Start at |
+|---|---|---|
+| A Windows game that runs under Proton (Steam Play) | **Proton** | [Proton](#proton) |
+| A native Linux game that uses Vulkan and NVIDIA's NGX SDK directly | **Native** | [Native](#native), then [`native/README.md`](native/README.md) |
 
-## How it works
+Both paths do the same two things. The DLSS-G 310.x runtime stops on Ampere because it checks the GPU architecture and because it hands the driver kernels compiled for `sm_89`. The same runtime also carries an `sm_86` build of every kernel that has no PTX fallback. Each path answers the architecture check and gives the driver the kernels the runtime already has. The paths differ only in where they do it.
+
+Status:
+
+- Proton: working. Tested 2026-09-22 with Ghost of Tsushima Director's Cut, RTX 3080, driver 615.71, Proton Hotfix (wine 11), NVIDIA DLSS-G runtime 310.6. Every frame-gen kernel loads and runs.
+- Native: working in one configuration. Tested 2026-11-13 with a native Vulkan game that uses NGX directly, RTX 3080, driver 615.78.08 (`nvidia-open`), DLSS-G runtime 310.9.16, 2X.
+
+## Repository layout
+
+| Path | For | What it is |
+|---|---|---|
+| `nvcuda-lite/` | Proton | The `nvcuda.dll` that answers NGX's CUDA calls |
+| `patches/`, `build-dxvk-nvapi.sh` | Proton | The dxvk-nvapi patch and the script that builds it |
+| `install.py` | Proton | The installer for a Steam game |
+| `native/` | Native | The NVML shim, the Vulkan layer, the run script and a probe |
+| `tools/fatbin.py` | Both | Lists and extracts the CUDA fatbins of a runtime |
+
+## Native
+
+For a native Linux game that uses Vulkan and links NVIDIA's NGX SDK. The game loads `libnvidia-ngx-dlssg.so` itself. No Wine, dxvk-nvapi or vkd3d-proton is in the process, so the Proton path does not apply.
+
+Two pieces, both in `native/`:
+
+1. **NVML shim** (`nvml_shim.c`). NGX reads the GPU architecture from NVML. The shim is loaded in front of the driver's library and changes that one answer.
+2. **Vulkan layer** (`cubin_layer.cpp`). On native Vulkan, NGX gives its kernels to the driver through `VK_NVX_binary_import`. The layer does there what the dxvk-nvapi patch does under Proton: it retargets the PTX and substitutes the `sm_86` twin of each network kernel.
+
+```
+make -C native
+native/dlssg-open-run <game> [arguments]
+```
+
+Then enable DLSS Frame Generation in the game's settings. [`native/README.md`](native/README.md) has what the build needs, the variables, a check that needs no game, and the known limits.
+
+## Proton
+
+For a Windows game that runs under Proton.
+
+### How it works
 
 On Windows, NVIDIA's DLSS-G runtime talks to NVIDIA's own driver, NVAPI and CUDA. On Linux under Proton, every one of those layers is an open reimplementation: Vulkan through vkd3d-proton, NVAPI through dxvk-nvapi, CUDA through Wine's `nvcuda.dll`. This project fills the gaps in those open layers so the runtime works on Ampere.
 
@@ -24,7 +64,7 @@ Three pieces:
 
 Nothing of NVIDIA's is copied into this repository, modified on disk, or redistributed. The runtime comes with the game. The `sm_86` kernels are already inside it. The installer copies only files built from this repository.
 
-## Quick start (prebuilt)
+### Quick start (prebuilt)
 
 1. Download the latest release tarball and extract it.
 2. Find your game's Steam app ID and check its DLSS-G runtime:
@@ -47,7 +87,7 @@ Nothing of NVIDIA's is copied into this repository, modified on disk, or redistr
 
 Optional launch options: `DXVK_NVAPI_SET_NGX_DEBUG_OPTIONS=DLSSGIndicator=2` shows NVIDIA's on-screen frame-gen overlay. `DXVK_NVAPI_LOG_LEVEL=info DXVK_NVAPI_LOG_PATH=/some/dir` logs every retarget and substitution.
 
-## Requirements
+### Requirements
 
 - Ampere GPU (tested: RTX 3080). Turing should work with `RETARGET_SM=75` and `NVCUDA_LITE_CC=7.5` but is untested.
 - NVIDIA open kernel modules (`nvidia-open`) or the proprietary kernel module. Tested with nvidia-open 615.71.
@@ -55,7 +95,7 @@ Optional launch options: `DXVK_NVAPI_SET_NGX_DEBUG_OPTIONS=DLSSGIndicator=2` sho
 - A game whose DLSS-G runtime is 310.x. Older 3.x runtimes carry encrypted PTX and cannot be retargeted. If a game ships an older `nvngx_dlssg.dll`, replace it with a 310.x one from another game you own. `./install.py --list` shows what each game has.
 - Python 3 for the installer.
 
-## Build from source
+### Build from source
 
 Packages: Arch `mingw-w64-gcc meson ninja python`; Debian and Ubuntu `gcc-mingw-w64-x86-64 meson ninja-build python3`; Fedora `mingw64-gcc meson ninja-build python3`.
 
@@ -65,11 +105,7 @@ make -C nvcuda-lite          # nvcuda-lite/nvcuda.dll
 ./install.py --appid <appid> # picks up the freshly built files
 ```
 
-## Tools
-
-`tools/fatbin.py <dll> [outdir]` lists and extracts the CUDA fatbins in any file, with a lenient LZ4 decoder for NVIDIA's framing. Use it to check which PTX targets and instruction sets a runtime carries.
-
-## CUDA module API (for dlssg_for_sm86 0.4.x)
+### CUDA module API (for dlssg_for_sm86 0.4.x)
 
 The patch also implements NVAPI's CUDA module entry points on top of vkd3d-proton's cubin shaders:
 `NvAPI_D3D12_CreateCuModule`, `CreateCuFunction`, `LaunchCuKernelChain` (and `...Ex` with a packed
@@ -94,15 +130,19 @@ Launch options with dlssg_for_sm86 (no architecture spoof, the mod handles that)
 NVCUDA_LITE_CC=8.6 DXVK_NVAPI_CUBIN_RETARGET_SM=86 PROTON_ENABLE_NVAPI=1 %command%
 ```
 
-## Known issues
+### Known issues
 
 - Menu depth-of-field flicker in Ghost of Tsushima. The same artefact is reported on Ada under Windows.
 - The runtime calls `NvAPI_D3D12_GetCudaIndependentDescriptorObject` with null descriptors for surfaces the game does not provide. dxvk-nvapi rejects those. No visible effect observed.
 - Multi-frame generation above 2X is untested.
 
+## Tools
+
+`tools/fatbin.py <dll> [outdir]` lists and extracts the CUDA fatbins in any file, with a lenient LZ4 decoder for NVIDIA's framing. Use it to check which PTX targets and instruction sets a runtime carries.
+
 ## Scope
 
-What the project touches, and what it does not:
+What the project touches, and what it does not. The points name the Proton pieces. The native path follows the same rules: nothing of NVIDIA's is in `native/`, and it modifies neither the runtime on disk nor the driver.
 
 - No NVIDIA code is in this repository or its releases. nvcuda-lite is written from the public CUDA driver API.
 - The DLSS-G module, `nvngx_dlssg.dll`, is never shipped or downloaded by this project. It arrives inside the game through NVIDIA's Streamline SDK, under a licence between NVIDIA and the game developer. The project reads the user's own copy.

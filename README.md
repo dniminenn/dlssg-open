@@ -4,6 +4,8 @@ NVIDIA DLSS Frame Generation on RTX 30-series GPUs, on Linux, under Proton. Open
 
 Status: working. Tested 2026-09-22 with Ghost of Tsushima Director's Cut, RTX 3080, driver 615.71, Proton Hotfix (wine 11), NVIDIA DLSS-G runtime 310.6. Every frame-gen kernel loads and runs.
 
+Native Linux Vulkan games that use NVIDIA's NGX SDK directly do not go through Proton. They have a port of their own in [`native/`](native/README.md).
+
 ## How it works
 
 On Windows, NVIDIA's DLSS-G runtime talks to NVIDIA's own driver, NVAPI and CUDA. On Linux under Proton, every one of those layers is an open reimplementation: Vulkan through vkd3d-proton, NVAPI through dxvk-nvapi, CUDA through Wine's `nvcuda.dll`. This project fills the gaps in those open layers so the runtime works on Ampere.

@@ -1,0 +1,15 @@
+#!/bin/sh
+# dlssg-open native: run a native-Linux Vulkan game with the NVML shim and the cubin layer.
+#   native/dlssg-open-run <game> [args]
+# DLSSG_OPEN_LOG=1 (stderr) or DLSSG_OPEN_LOG_PATH=<file> logs every architecture answer, retarget and substitution.
+HERE=$(dirname "$(readlink -f "$0")")
+if [ ! -f "$HERE/out/libnvidia-ml.so.1" ] || [ ! -f "$HERE/out/libVkLayer_dlssg_open.so" ]; then
+    echo "dlssg-open: run 'make -C $HERE' first" >&2
+    exit 1
+fi
+export LD_LIBRARY_PATH="$HERE/out${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export VK_ADD_LAYER_PATH="$HERE/out${VK_ADD_LAYER_PATH:+:$VK_ADD_LAYER_PATH}"
+export VK_INSTANCE_LAYERS="VK_LAYER_DLSSG_OPEN_cubin${VK_INSTANCE_LAYERS:+:$VK_INSTANCE_LAYERS}"
+export DLSSG_OPEN_GPU_ARCH="${DLSSG_OPEN_GPU_ARCH:-AD100}"
+export DLSSG_OPEN_RETARGET_SM="${DLSSG_OPEN_RETARGET_SM:-86}"
+exec "$@"

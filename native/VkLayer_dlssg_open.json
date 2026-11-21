@@ -1,0 +1,14 @@
+{
+  "file_format_version": "1.1.0",
+  "layer": {
+    "name": "VK_LAYER_DLSSG_OPEN_cubin",
+    "type": "GLOBAL",
+    "library_path": "./libVkLayer_dlssg_open.so",
+    "api_version": "1.4.0",
+    "implementation_version": "1",
+    "description": "dlssg-open: retargets NGX's CUDA kernels on vkCreateCuModuleNVX",
+    "functions": {
+      "vkNegotiateLoaderLayerInterfaceVersion": "dlssg_open_negotiate"
+    }
+  }
+}
